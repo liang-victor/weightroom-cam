@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Personal training data: recorded set videos and metrics database
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.mp4
+*.avi
+*.mkv
+
+# Generated test videos (re-creatable)
+tests/fixtures/generated/
+
+# Local config
+.env
+.claude/settings.local.json
+demo/

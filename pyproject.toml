@@ -1,0 +1,30 @@
+[project]
+name = "weightroom-cam"
+version = "0.1.0"
+description = "Webcam bar tracking for home-gym squats: live depth cue, bar velocity, acceleration and bar path"
+readme = "README.md"
+authors = [
+    { name = "Victor" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+weightroom-cam = "weightroom_cam:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 110
