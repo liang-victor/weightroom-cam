@@ -299,9 +299,14 @@ def run_session(
     tracker: Tracker,
     *,
     on_event: Callable[[SessionEvent], None] | None = None,
+    on_frame: Callable[[Frame, Point | None], None] | None = None,
     commands: queue.Queue[str] | None = None,
 ) -> list[SessionEvent]:
-    """Drive a Session from frames until they run out (or the caller stops)."""
+    """Drive a Session from frames until they run out (or the caller stops).
+
+    `on_event` sees every event; `on_frame` sees every frame after processing,
+    with the Bar Marker if found (e.g. to draw an overlay).
+    """
     all_events: list[SessionEvent] = []
 
     def emit(events: list[SessionEvent]) -> None:
@@ -318,4 +323,6 @@ def run_session(
         if found is not None:
             last = (found.x, found.y)
         emit(session.process(frame, found))
+        if on_frame:
+            on_frame(frame, found)
     return all_events

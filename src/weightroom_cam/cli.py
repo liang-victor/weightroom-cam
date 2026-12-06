@@ -27,25 +27,152 @@ def main(argv: list[str] | None = None) -> None:
     analyse.add_argument("set", type=Path, help="video of the Set to analyse")
     _threshold_arg(analyse)
 
-    live = commands.add_parser("live", help="run a live Session with audio cues")
-    source = live.add_mutually_exclusive_group()
-    source.add_argument("--camera", type=int, help="webcam index (default 0)")
-    source.add_argument("--video", type=Path, help="play a video file instead of the webcam")
-    live.add_argument("--realtime", action="store_true", help="pace --video at its frame rate")
-    live.add_argument("--exposure", type=float, help="manual camera exposure, driver units (e.g. -7)")
-    live.add_argument("--data", type=str, dest="data_dir", help="folder for saved data (default data)")
-    live.add_argument("--mm-per-px", type=float, dest="mm_per_px", help="fixed scale; skips the plate")
-    live.add_argument("--plate-mm", type=float, dest="plate_diameter_mm", help="plate diameter (default 450)")
-    live.add_argument("--no-clips", action="store_false", dest="clips", default=None, help="don't save clips")
-    _threshold_arg(live)
+    live = commands.add_parser("live", help="run a live Session in the terminal, with audio cues")
+    _session_args(live)
+
+    serve = commands.add_parser("serve", help="run a live Session with a browser UI and audio cues")
+    _session_args(serve)
+    serve.add_argument("--port", type=int, default=8000, help="web port (default %(default)s)")
+    serve.add_argument("--lan", action="store_true", help="let other devices on the network open the page")
 
     args = parser.parse_args(argv)
     if args.command == "demo-videos":
         _demo_videos(args.folder)
     elif args.command == "analyse":
         _analyse(args.calibration, args.set, args.threshold or load_config().threshold)
+    elif args.command == "serve":
+        _serve(args)
     else:
         _live(args)
+
+
+def _session_args(parser: argparse.ArgumentParser) -> None:
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--camera", type=int, help="webcam index (default 0)")
+    source.add_argument("--video", type=Path, help="play a video file instead of the webcam")
+    parser.add_argument("--realtime", action="store_true", help="pace --video at its frame rate")
+    parser.add_argument("--exposure", type=float, help="manual camera exposure, driver units (e.g. -7)")
+    parser.add_argument("--data", type=str, dest="data_dir", help="folder for saved data (default data)")
+    parser.add_argument("--mm-per-px", type=float, dest="mm_per_px", help="fixed scale; skips the plate")
+    parser.add_argument(
+        "--plate-mm", type=float, dest="plate_diameter_mm", help="plate diameter (default 450)"
+    )
+    parser.add_argument(
+        "--no-clips", action="store_false", dest="clips", default=None, help="don't save clips"
+    )
+    _threshold_arg(parser)
+
+
+def _open_session(args: argparse.Namespace):
+    """Frames (first one already read) and a Session set up from config and flags."""
+    from weightroom_cam.audio import default_sink
+    from weightroom_cam.session import CalibrationStore, Session
+    from weightroom_cam.training_log import TrainingLog
+    from weightroom_cam.video import read_camera, read_frames
+
+    config = with_overrides(
+        load_config(),
+        threshold=args.threshold,
+        camera=args.camera,
+        exposure=args.exposure,
+        data_dir=args.data_dir,
+        mm_per_px=args.mm_per_px,
+        plate_diameter_mm=args.plate_diameter_mm,
+        clips=args.clips,
+    )
+    data = Path(config.data_dir)
+    frames = (
+        read_frames(args.video, realtime=args.realtime)
+        if args.video
+        else read_camera(config.camera, exposure=config.exposure)
+    )
+    frames = iter(frames)
+    first = next(frames)
+    session = Session(
+        first.fps,
+        default_sink(),
+        threshold=config.threshold,
+        store=CalibrationStore(data / "calibration.json"),
+        log=TrainingLog(data / "training.sqlite"),
+        clips_dir=data / "clips" if config.clips else None,
+        mm_per_px=config.mm_per_px,
+        plate_diameter_mm=config.plate_diameter_mm,
+    )
+    return data, first, frames, session
+
+
+def _serve(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    from weightroom_cam.plots import bar_path_svg
+    from weightroom_cam.session import SetAnalysed, run_session
+    from weightroom_cam.tracking import ColourTracker
+    from weightroom_cam.web import HubBridge, LiveHub, create_app
+
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    _data, first, frames, session = _open_session(args)
+    hub = LiveHub()
+    bridge = HubBridge(session, hub)
+    stop = threading.Event()
+
+    def on_event(event) -> None:
+        bridge.on_event(event)
+        if isinstance(event, SetAnalysed) and event.clip:
+            event.clip.with_suffix(".svg").write_text(bar_path_svg(event.report))
+
+    def loop() -> None:
+        def until_stopped():
+            yield first
+            for frame in frames:
+                if stop.is_set():
+                    return
+                yield frame
+
+        run_session(
+            until_stopped(),
+            session,
+            ColourTracker(),
+            on_event=on_event,
+            on_frame=bridge.on_frame,
+            commands=hub.commands,
+        )
+        hub.close()  # video file finished: page stays up with its Set Reports
+
+    threading.Thread(target=loop, daemon=True, name="session").start()
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    print(f"Open http://localhost:{args.port} (Ctrl+C to stop)")
+    if args.lan:
+        print(f"Other devices: http://<this computer's IP>:{args.port}")
+    try:
+        config = uvicorn.Config(
+            create_app(hub),
+            host=host,
+            port=args.port,
+            log_level="warning",
+            timeout_graceful_shutdown=2,
+        )
+        try:
+            _ClosingServer(config, hub).run()
+        except KeyboardInterrupt:
+            pass  # uvicorn re-raises Ctrl+C after shutting down
+    finally:
+        stop.set()
+        hub.close()
+
+
+class _ClosingServer:
+    """uvicorn server that closes the hub as soon as Ctrl+C arrives, so open
+    video streams end and shutdown doesn't wait on them."""
+
+    def __new__(cls, config, hub):
+        import uvicorn
+
+        class Server(uvicorn.Server):
+            def handle_exit(self, sig, frame) -> None:
+                hub.close()
+                super().handle_exit(sig, frame)
+
+        return Server(config)
 
 
 def _threshold_arg(parser: argparse.ArgumentParser) -> None:
@@ -109,53 +236,22 @@ Keys (type, then Enter):
 
 
 def _live(args: argparse.Namespace) -> None:
-    from weightroom_cam.audio import default_sink
     from weightroom_cam.live import RackHeightLearned, RepFinished, SetStarted
     from weightroom_cam.plots import bar_path_svg
     from weightroom_cam.session import (
         CalibrationFailed,
         CalibrationProposed,
-        CalibrationStore,
         CueFired,
         ScaleMeasured,
-        Session,
         SetAnalysed,
         WeightSet,
         run_session,
     )
     from weightroom_cam.tracking import ColourTracker
-    from weightroom_cam.training_log import TrainingLog
-    from weightroom_cam.video import read_camera, read_frames
 
-    config = with_overrides(
-        load_config(),
-        threshold=args.threshold,
-        camera=args.camera,
-        exposure=args.exposure,
-        data_dir=args.data_dir,
-        mm_per_px=args.mm_per_px,
-        plate_diameter_mm=args.plate_diameter_mm,
-        clips=args.clips,
-    )
-    data = Path(config.data_dir)
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
-    frames = (
-        read_frames(args.video, realtime=args.realtime)
-        if args.video
-        else read_camera(config.camera, exposure=config.exposure)
-    )
-    first = next(iter(frames))
-    store = CalibrationStore(data / "calibration.json")
-    session = Session(
-        first.fps,
-        default_sink(),
-        threshold=config.threshold,
-        store=store,
-        log=TrainingLog(data / "training.sqlite"),
-        clips_dir=data / "clips" if config.clips else None,
-        mm_per_px=config.mm_per_px,
-        plate_diameter_mm=config.plate_diameter_mm,
-    )
+    data, first, frames, session = _open_session(args)
+    store = session.store
 
     print(LIVE_HELP)
     if store.saved_at():
