@@ -6,7 +6,7 @@ The domain language is defined in [GLOSSARY.md](GLOSSARY.md), the plan and defer
 
 ## Status
 
-Steps 1–2 of the MVP are built: colour tracking, rep detection, Depth Fraction, and a live Session with Depth Calibration and audio cues ([roadmap](docs/roadmap.md)). There's no post-set analysis or browser UI yet, and nothing has been tested on real footage.
+Steps 1–3 of the MVP are built: colour tracking, rep detection, Depth Fraction, a live Session with Depth Calibration and audio cues, and a Set Report after each Set ([roadmap](docs/roadmap.md)). There's no browser UI yet, and nothing has been tested on real footage. How accurate each measure is at 30 fps: [docs/accuracy.md](docs/accuracy.md).
 
 ## Try it
 
@@ -36,7 +36,39 @@ uv run weightroom-cam live --video demo/session.avi --realtime
 
 1. With the bar racked and still, the app learns Rack Height.
 2. Calibrate: unrack the empty bar, squat once to true depth, rerack. The app saves the bottom frame to `data/calibration_bottom.jpg` and asks you to accept it (`y`) or redo it (`r`). `u` reuses the last saved calibration instead.
-3. Lift. A high tone sounds when a rep reaches the Depth Threshold, and a low buzz sounds if a rep turns around before reaching it.
+3. Optionally type `w 100` to set the bar weight, so Peak Force can be worked out.
+4. Lift. A high tone sounds when a rep reaches the Depth Threshold, and a low buzz sounds if a rep turns around before reaching it.
+5. After you rerack, the Set Report prints:
+
+```
+Set: 3 reps, 100 kg, Depth Threshold 95%
+  rep   depth         at depth   down     up    mean v    peak v    peak a   peak F
+    1    100%  deep      0.30s   1.2s   0.9s      0.59      0.93       2.9    1273N
+    2     97%  deep      0.20s   1.2s   0.9s      0.57      0.89       2.8    1262N
+    3     85%  SHORT     0.00s   1.2s   0.9s      0.50      0.79       2.5    1229N
+  (velocities m/s, accelerations m/s²)
+```
+
+Scale comes from the 450 mm plate, measured while the loaded bar sits still in the rack. Until a plate is seen, speeds are in px/s.
+
+Everything goes under `data/`, which is gitignored:
+- `training.sqlite`: the Training Log
+- `clips/`: one clip per Set, plus its Bar Path plot as SVG
+- `calibration.json`: the last confirmed calibration
+
+### Settings
+
+An optional `weightroom-cam.toml` in the folder you run from sets defaults. Command-line flags override it.
+
+```toml
+threshold = 0.95          # Depth Threshold
+camera = 0
+exposure = -7             # manual exposure, driver units; omit for auto
+plate_diameter_mm = 450
+# mm_per_px = 3.3         # fixed Scale instead of measuring the plate
+clips = true
+data_dir = "data"
+```
 
 Sound plays through Windows' built-in `winsound`. Elsewhere (e.g. WSL) the cue is a terminal bell plus text. At exit, the app prints the cue latency measured from frame capture. That figure doesn't include camera or driver buffering.
 

@@ -96,7 +96,7 @@ def _phases(v: np.ndarray, lo: int, bottom: int, hi: int) -> Rep:
     ecc_end = _first_true(down_still, fastest_down, bottom)
     con_start = _last_true(up_still, bottom, fastest_up) + 1
     con_end = _first_true(up_still, fastest_up, hi)
-    return Rep(ecc_start, ecc_end, con_start, con_end, int(bottom))
+    return Rep(int(ecc_start), int(ecc_end), int(con_start), int(con_end), int(bottom))
 
 
 def _last_true(flags: np.ndarray, lo: int, hi: int) -> int:
