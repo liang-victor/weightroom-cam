@@ -95,4 +95,4 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-The tests run against generated footage (`weightroom_cam.synth`), which has known ground truth. Real footage arrives in Step 5.
+The tests run against generated footage (`weightroom_cam.synth`), which has known ground truth. Real footage arrives in Step 5: see [docs/gym-setup.md](docs/gym-setup.md).
