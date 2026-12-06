@@ -6,7 +6,7 @@ The domain language is defined in [GLOSSARY.md](GLOSSARY.md), the plan and defer
 
 ## Status
 
-**Step 1 of the MVP is done** ([#1](https://github.com/liang-victor/weightroom-cam/issues/1)). That covers colour tracking, rep detection and Depth Fraction, all on video files. There's no live camera, no audio and no UI yet.
+Steps 1–2 of the MVP are built: colour tracking, rep detection, Depth Fraction, and a live Session with Depth Calibration and audio cues ([roadmap](docs/roadmap.md)). There's no post-set analysis or browser UI yet, and nothing has been tested on real footage.
 
 ## Try it
 
@@ -26,6 +26,19 @@ Rack Height 520 px; 3 reps; Depth Threshold 95%
 ```
 
 The first rep of the calibration video must be taken to true depth. It sets the Depth Line.
+
+### Live
+
+```bash
+uv run weightroom-cam live                     # webcam 0
+uv run weightroom-cam live --video demo/session.avi --realtime
+```
+
+1. With the bar racked and still, the app learns Rack Height.
+2. Calibrate: unrack the empty bar, squat once to true depth, rerack. The app saves the bottom frame to `data/calibration_bottom.jpg` and asks you to accept it (`y`) or redo it (`r`). `u` reuses the last saved calibration instead.
+3. Lift. A high tone sounds when a rep reaches the Depth Threshold, and a low buzz sounds if a rep turns around before reaching it.
+
+Sound plays through Windows' built-in `winsound`. Elsewhere (e.g. WSL) the cue is a terminal bell plus text. At exit, the app prints the cue latency measured from frame capture. That figure doesn't include camera or driver buffering.
 
 ## Develop
 

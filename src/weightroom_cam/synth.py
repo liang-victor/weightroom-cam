@@ -72,6 +72,8 @@ class SquatMotion:
     script: SquatScript
     segments: list[_Segment] = field(default_factory=list)
     reps: list[RepTruth] = field(default_factory=list)
+    # (unrack start, rerack end) of each Set, in seconds.
+    sets: list[tuple[float, float]] = field(default_factory=list)
 
     @property
     def duration(self) -> float:
@@ -94,34 +96,49 @@ class SquatMotion:
 
 
 def squat_motion(script: SquatScript) -> SquatMotion:
-    motion = SquatMotion(script)
+    """One Set: racked, unrack, walk out, the Reps, walk in, rerack, racked."""
+    return session_motion([script])
+
+
+def session_motion(scripts: list[SquatScript], rest_s: float = 4.0) -> SquatMotion:
+    """Several Sets in a row, the bar racked for `rest_s` between them.
+
+    Rack height, bar position and fps come from the first script.
+    """
+    first = scripts[0]
+    motion = SquatMotion(first)
     t = 0.0
-    x = script.bar_x_px
-    h = script.rack_height_px
+    x = first.bar_x_px
+    h = first.rack_height_px
 
     def move(dt: float, dx: float = 0.0, dh: float = 0.0) -> None:
         nonlocal t, x, h
         motion.segments.append(_Segment(t, t + dt, x, x + dx, h, h + dh))
         t, x, h = t + dt, x + dx, h + dh
 
-    move(script.racked_still_s)  # racked
-    move(0.5, dh=script.unrack_lift_px)  # unrack
-    move(1.2, dx=script.walkout_px)  # walk out
-    move(script.top_pause_s)  # brace
-    for depth in script.rep_depths:
-        drop = depth * script.descent_px
-        ecc_start = t
-        move(script.eccentric_s, dh=-drop)
-        ecc_end = t
-        if script.bottom_pause_s:
-            move(script.bottom_pause_s)
-        con_start = t
-        move(script.concentric_s, dh=drop)
-        motion.reps.append(RepTruth(ecc_start, ecc_end, con_start, t, h - drop))
-        move(script.top_pause_s)
-    move(1.2, dx=-script.walkout_px)  # walk in
-    move(0.5, dh=-script.unrack_lift_px)  # rerack
-    move(script.racked_still_s)  # racked
+    move(first.racked_still_s)  # racked
+    for n, script in enumerate(scripts):
+        if n:
+            move(rest_s)  # resting between Sets
+        set_start = t
+        move(0.5, dh=script.unrack_lift_px)  # unrack
+        move(1.2, dx=script.walkout_px)  # walk out
+        move(script.top_pause_s)  # brace
+        for depth in script.rep_depths:
+            drop = depth * script.descent_px
+            ecc_start = t
+            move(script.eccentric_s, dh=-drop)
+            ecc_end = t
+            if script.bottom_pause_s:
+                move(script.bottom_pause_s)
+            con_start = t
+            move(script.concentric_s, dh=drop)
+            motion.reps.append(RepTruth(ecc_start, ecc_end, con_start, t, h - drop))
+            move(script.top_pause_s)
+        move(1.2, dx=-script.walkout_px)  # walk in
+        move(0.5, dh=-script.unrack_lift_px)  # rerack
+        motion.sets.append((set_start, t))
+    move(first.racked_still_s)  # racked
     return motion
 
 
