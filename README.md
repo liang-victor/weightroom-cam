@@ -6,7 +6,7 @@ The domain language is defined in [GLOSSARY.md](GLOSSARY.md), the plan and defer
 
 ## Status
 
-Steps 1–3 of the MVP are built: colour tracking, rep detection, Depth Fraction, a live Session with Depth Calibration and audio cues, and a Set Report after each Set ([roadmap](docs/roadmap.md)). There's no browser UI yet, and nothing has been tested on real footage. How accurate each measure is at 30 fps: [docs/accuracy.md](docs/accuracy.md).
+Steps 1–4 of the MVP are built: colour tracking, rep detection, Depth Fraction, a live Session with Depth Calibration and audio cues, a Set Report after each Set, and a browser UI ([roadmap](docs/roadmap.md)). Nothing has been tested on real footage yet; that's Step 5 on the gym laptop. How accurate each measure is at 30 fps: [docs/accuracy.md](docs/accuracy.md).
 
 ## Try it
 
@@ -27,10 +27,26 @@ Rack Height 520 px; 3 reps; Depth Threshold 95%
 
 The first rep of the calibration video must be taken to true depth. It sets the Depth Line.
 
-### Live
+### In the browser (recommended)
 
 ```bash
-uv run weightroom-cam live                     # webcam 0
+uv run weightroom-cam serve                    # webcam 0, then open http://localhost:8000
+uv run weightroom-cam serve --lan              # also reachable from your phone on home Wi-Fi
+uv run weightroom-cam serve --video demo/session.avi --realtime
+```
+
+The page shows:
+- the live camera, with the Depth Line, Depth Threshold and a Depth Fraction bar drawn on it
+- buttons to accept or redo a calibration, reuse a saved one, set the bar weight, and start or end a Set
+- the current Set's reps as they finish
+- a Set Report with a Bar Path plot after each Set
+
+Audio cues play from the laptop, not the browser. `--lan` has no login, so use it only on a network you trust.
+
+### In the terminal
+
+```bash
+uv run weightroom-cam live                     # webcam 0, keyboard commands
 uv run weightroom-cam live --video demo/session.avi --realtime
 ```
 
@@ -79,4 +95,4 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-The tests run against generated footage (`weightroom_cam.synth`), which has known ground truth. Real footage arrives in Step 5.
+The tests run against generated footage (`weightroom_cam.synth`), which has known ground truth. Real footage arrives in Step 5: see [docs/gym-setup.md](docs/gym-setup.md).

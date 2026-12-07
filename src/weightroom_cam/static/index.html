@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weightroom Cam</title>
+<style>
+  :root {
+    --bg: #111418; --panel: #1b2027; --line: #2c333d; --text: #e8ecf1; --muted: #9aa5b1;
+    --good: #3ccf7a; --bad: #ff6b5a; --accent: #5aa9ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
+  .pill { padding: .15rem .6rem; border-radius: 999px; background: var(--line); color: var(--muted); font-size: .85rem; }
+  .pill.lifting { background: #1f3b2b; color: var(--good); }
+  .pill.awaiting_confirmation { background: #3b331f; color: #ffcf5a; }
+  #status { margin-left: auto; color: var(--muted); font-size: .85rem; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr); gap: 1rem; padding: 1rem; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .video { background: #000; border-radius: 8px; overflow: hidden; align-self: start; }
+  .video img { display: block; width: 100%; height: auto; }
+  aside { display: flex; flex-direction: column; gap: 1rem; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .8rem; }
+  section h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 .6rem; }
+  button { font: inherit; padding: .5rem .8rem; border-radius: 6px; border: 1px solid var(--line); background: #252c35; color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06121f; font-weight: 600; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  input[type=number] { font: inherit; width: 6.5rem; padding: .45rem; border-radius: 6px; border: 1px solid var(--line); background: #0d1014; color: var(--text); }
+  #proposal img { width: 100%; border-radius: 6px; margin: .4rem 0; }
+  #proposal[hidden], [hidden] { display: none !important; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  #latest { font-size: 3.2rem; font-weight: 700; line-height: 1; margin: .2rem 0 .4rem; font-variant-numeric: tabular-nums; }
+  #latest.good { color: var(--good); } #latest.bad { color: var(--bad); }
+  #reps { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .rep { padding: .2rem .5rem; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .rep.good { background: #1f3b2b; color: var(--good); } .rep.bad { background: #3d211e; color: var(--bad); }
+  #sets { padding: 0 1rem 2rem; display: flex; flex-direction: column; gap: 1rem; }
+  .set { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 1rem; }
+  @media (max-width: 700px) { .set { grid-template-columns: 1fr; } }
+  .set h3 { margin: 0 0 .5rem; font-size: 1rem; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .95rem; }
+  th, td { text-align: right; padding: .3rem .5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  th:first-child, td:first-child { text-align: left; }
+  td.good { color: var(--good); } td.bad { color: var(--bad); }
+  .path svg { width: 100%; height: auto; max-height: 340px; color: var(--muted); background: #0d1014; border-radius: 6px; }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Weightroom Cam</h1>
+  <span id="mode" class="pill">connecting…</span>
+  <span id="weight-display" class="pill">no bar weight</span>
+  <span id="status"></span>
+</header>
+
+<main>
+  <div class="video"><img src="/video.mjpg" alt="Live camera with Depth Line overlay"></div>
+  <aside>
+    <section id="calibration">
+      <h2>Depth Calibration</h2>
+      <p id="calibration-help" class="muted">Unrack the empty bar, squat once to true depth, rerack.</p>
+      <div id="proposal" hidden>
+        <img id="proposal-image" alt="Bottom of the calibration rep">
+        <p id="proposal-text" class="muted"></p>
+        <div class="row">
+          <button class="primary" data-key="y">Accept</button>
+          <button data-key="r">Redo</button>
+        </div>
+      </div>
+      <div class="row" id="reuse-row"><button data-key="u">Reuse saved calibration</button></div>
+    </section>
+
+    <section>
+      <h2>Current Set</h2>
+      <div id="latest">—</div>
+      <div id="reps"></div>
+    </section>
+
+    <section>
+      <h2>Controls</h2>
+      <form class="row" id="weight-form">
+        <label for="weight">Bar weight (kg)</label>
+        <input id="weight" type="number" min="0" step="0.5" inputmode="decimal">
+        <button type="submit">Set</button>
+      </form>
+      <div class="row" style="margin-top:.6rem">
+        <button data-key="s">Start Set</button>
+        <button data-key="e">End Set</button>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<div id="sets"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (f) => `${Math.round(f * 100)}%`;
+const fix = (x, n) => (x === null || x === undefined) ? "—" : x.toFixed(n);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+async function send(key) {
+  const r = await fetch("/command", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key})});
+  if (!r.ok) $("status").textContent = `command refused: ${key}`;
+}
+document.querySelectorAll("button[data-key]").forEach((b) => b.addEventListener("click", () => send(b.dataset.key)));
+$("weight-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const kg = parseFloat($("weight").value);
+  send(Number.isFinite(kg) && kg > 0 ? `w ${kg}` : "w");
+});
+
+const MODES = {calibrating: "calibrating", awaiting_confirmation: "check calibration", lifting: "lifting"};
+function setMode(mode) {
+  if (!mode) return;
+  $("mode").textContent = MODES[mode] || mode;
+  $("mode").className = `pill ${mode}`;
+  $("calibration-help").hidden = mode !== "calibrating";
+  $("reuse-row").hidden = mode === "lifting";
+  if (mode !== "awaiting_confirmation") $("proposal").hidden = true;
+}
+function setWeight(kg) { $("weight-display").textContent = kg ? `${kg} kg` : "no bar weight"; }
+function showProposal(p) {
+  if (!p) return;
+  $("proposal-image").src = p.image;
+  $("proposal-text").textContent = `Depth Line at ${Math.round(p.depth_line)} px (standing ${Math.round(p.standing_height)} px). Was this true depth?`;
+  $("proposal").hidden = false;
+}
+function addRep(f, deep) {
+  const latest = $("latest");
+  latest.textContent = pct(f);
+  latest.className = deep ? "good" : "bad";
+  const chip = document.createElement("span");
+  chip.className = `rep ${deep ? "good" : "bad"}`;
+  chip.textContent = `${pct(f)} ${deep ? "✓" : "short"}`;
+  $("reps").append(chip);
+}
+function addSet(s, n) {
+  const v = s.units === "m" ? "m/s" : "px/s", a = s.units === "m" ? "m/s²" : "px/s²";
+  const rows = s.reps.map((r, i) => `
+    <tr><td>${i + 1}</td>
+      <td class="${r.reached_depth ? "good" : "bad"}">${pct(r.max_fraction)}</td>
+      <td>${fix(r.time_at_depth_s, 2)} s</td>
+      <td>${fix(r.eccentric_s, 1)} s</td><td>${fix(r.concentric_s, 1)} s</td>
+      <td>${fix(r.mean_concentric_velocity, 2)}</td><td>${fix(r.peak_concentric_velocity, 2)}</td>
+      <td>${fix(r.peak_concentric_acceleration, 1)}</td>
+      <td>${r.peak_force_n ? Math.round(r.peak_force_n) + " N" : "—"}</td></tr>`).join("");
+  const el = document.createElement("section");
+  el.className = "set";
+  el.innerHTML = `
+    <div>
+      <h3>Set ${n} · ${s.reps.length} reps · ${s.weight_kg ? esc(s.weight_kg) + " kg" : "no weight"}
+        <span class="muted">· Depth Threshold ${pct(s.threshold)}${s.clip ? " · " + esc(s.clip) : ""}</span></h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Rep</th><th>Depth</th><th>At depth</th><th>Down</th><th>Up</th>
+          <th>Mean v (${v})</th><th>Peak v (${v})</th><th>Peak a (${a})</th><th>Peak F</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+    </div>
+    <div class="path">${s.bar_path_svg}</div>`;
+  $("sets").prepend(el);
+}
+
+let setCount = 0;
+function handle(m) {
+  switch (m.type) {
+    case "snapshot":
+      $("sets").innerHTML = ""; setCount = 0;
+      m.sets.forEach((s) => addSet(s, ++setCount));
+      setMode(m.state.mode); setWeight(m.state.weight_kg); showProposal(m.proposal);
+      break;
+    case "state":
+      if ("mode" in m) setMode(m.mode);
+      if ("weight_kg" in m) setWeight(m.weight_kg);
+      break;
+    case "weight": setWeight(m.weight_kg); break;
+    case "set_started": $("reps").innerHTML = ""; $("latest").textContent = "—"; $("latest").className = ""; break;
+    case "rep_finished": addRep(m.max_fraction, m.reached_depth); break;
+    case "calibration_proposed": showProposal(m); break;
+    case "calibration_failed": $("status").textContent = `Calibration failed: ${m.reason}`; break;
+    case "scale": $("status").textContent = `Scale ${m.mm_per_px.toFixed(2)} mm/px from the plate`; break;
+    case "set_analysed": addSet(m, ++setCount); break;
+  }
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => { $("status").textContent = ""; };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+  ws.onclose = () => { $("mode").textContent = "disconnected"; $("mode").className = "pill"; setTimeout(connect, 1500); };
+}
+connect();
+</script>
+</body>
+</html>
