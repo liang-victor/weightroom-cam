@@ -28,13 +28,15 @@ class SetStarted:
 
 @dataclass(frozen=True)
 class SetEnded:
-    """The Set's heights, starting `preroll` frames before the Set began
-    (bar still racked) so offline analysis sees the bar at Rack Height first."""
+    """The Set's track, starting `preroll` frames before the Set began (bar
+    still racked) so offline analysis sees the bar at Rack Height first.
+    `heights[i]` and `xs[i]` belong to frame `first_frame + i`."""
 
     frame: int
     start_frame: int
     first_frame: int
     heights: np.ndarray
+    xs: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -98,8 +100,9 @@ class LiveMonitor:
 
         self.frame = -1
         self._recent: deque[float] = deque(maxlen=self._still_n)
-        self._history: deque[float] = deque(maxlen=self._preroll_n + self._leave_n)
-        self._set_heights: list[float] | None = None
+        # (height, x) per frame: the preroll before a Set, then the Set itself.
+        self._history: deque[tuple[float, float]] = deque(maxlen=self._preroll_n + self._leave_n)
+        self._set_track: list[tuple[float, float]] | None = None
         self._set_start = 0
         self._set_first = 0
         self._away = 0
@@ -109,7 +112,7 @@ class LiveMonitor:
 
     @property
     def in_set(self) -> bool:
-        return self._set_heights is not None
+        return self._set_track is not None
 
     def force_set_start(self) -> list[Event]:
         """Keyboard override: start a Set now."""
@@ -122,16 +125,18 @@ class LiveMonitor:
         """Keyboard override: end the current Set now."""
         return self._end_set() if self.in_set else []
 
-    def update(self, height: float | None) -> list[Event]:
+    def update(self, height: float | None, x: float | None = None) -> list[Event]:
+        """Feed the next frame's Bar Marker height (and, optionally, x)."""
         self.frame += 1
         h = math.nan if height is None else float(height)
+        position = (h, math.nan if x is None else float(x))
         events: list[Event] = []
 
         self._recent.append(h)
         if not self.in_set:
-            self._history.append(h)
+            self._history.append(position)
         else:
-            self._set_heights.append(h)
+            self._set_track.append(position)
         self._lost = self._lost + 1 if math.isnan(h) else 0
 
         if not self.in_set:
@@ -171,7 +176,7 @@ class LiveMonitor:
     def _start_set(self, start_frame: int) -> list[Event]:
         backlog = list(self._history)
         self._set_first = self.frame - len(backlog) + 1
-        self._set_heights = backlog
+        self._set_track = backlog
         self._set_start = start_frame
         self._history.clear()
         self._rep = None
@@ -189,9 +194,9 @@ class LiveMonitor:
         return []
 
     def _end_set(self) -> list[Event]:
-        heights = np.array(self._set_heights, dtype=float)
-        ended = SetEnded(self.frame, self._set_start, self._set_first, heights)
-        self._set_heights = None
+        track = np.array(self._set_track, dtype=float).reshape(-1, 2)
+        ended = SetEnded(self.frame, self._set_start, self._set_first, track[:, 0], track[:, 1])
+        self._set_track = None
         self._forced = False
         self._rep = None
         self._recent.clear()

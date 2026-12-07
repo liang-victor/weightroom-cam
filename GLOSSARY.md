@@ -38,6 +38,36 @@ _Avoid_: target, tag, dot
 The trace of the Bar Marker through one Rep, seen from the side.
 _Avoid_: trajectory
 
+**Scale**:
+Millimetres per pixel in the bar's plane, measured from the plate on the bar; without it, speeds are in pixels.
+_Avoid_: calibration (that word is taken by Depth Calibration), resolution
+
+## Analysis
+
+**Set Report**:
+The analysis of one finished Set: each Rep's depth, timing, velocity, acceleration and force, and its Bar Path.
+_Avoid_: summary, results
+
+**Mean Concentric Velocity**:
+The bar's average upward speed over a Rep's Concentric.
+_Avoid_: MCV, average speed, bar speed
+
+**Peak Concentric Velocity**:
+The bar's fastest upward speed during a Rep's Concentric.
+_Avoid_: max speed
+
+**Peak Concentric Acceleration**:
+The bar's greatest upward acceleration during a Rep's Concentric; approximate at 30 fps.
+_Avoid_: max acceleration, explosiveness
+
+**Peak Force**:
+Bar weight times (Peak Concentric Acceleration plus gravity); only known when bar weight and Scale are.
+_Avoid_: power, load
+
+**Training Log**:
+The record of every Session, Set and Set Report, kept on the gym laptop.
+_Avoid_: database, history, workout log
+
 ## Depth
 
 **Depth Calibration**:
