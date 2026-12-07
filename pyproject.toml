@@ -8,9 +8,11 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.165.2",
     "numpy>=2.5.5",
     "opencv-python-headless>=5.1.0.95",
     "scipy>=1.18.1",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.scripts]
@@ -22,6 +24,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

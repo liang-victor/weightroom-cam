@@ -20,6 +20,8 @@ import numpy as np
 
 # Fluorescent green, BGR.
 MARKER_BGR = (60, 255, 40)
+# Black bumper plate, BGR.
+PLATE_BGR = (28, 28, 30)
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,8 @@ def render_frame(
     *,
     marker_radius: float = 9.0,
     decoys: list[tuple[float, float]] = (),
+    plate_radius: float | None = None,
+    hide_marker: bool = False,
     noise_sigma: float = 4.0,
     seed: int = 0,
 ) -> np.ndarray:
@@ -210,13 +214,20 @@ def render_frame(
 
     `positions` are (x, height) points within the exposure: one point gives a
     sharp marker, several give motion blur (the marker is averaged across them).
-    `decoys` are extra marker-coloured blobs at (x, height).
+    `decoys` are extra marker-coloured blobs at (x, height). With
+    `plate_radius`, a black plate is drawn behind the marker, centred on it.
+    `hide_marker` hides the marker (occluded) but not the plate.
     """
     w, h = size
     bg, noise_bank = _static_scene(size, noise_sigma)
+    points = [(x, h - hh) for x, hh in positions]
+    if plate_radius and points:
+        plate = np.zeros((h, w), np.float32)
+        _paint(plate, points, plate_radius, average=True)
+        bg = bg * (1 - plate[..., None]) + np.array(PLATE_BGR, np.float32) * plate[..., None]
     alpha = np.zeros((h, w), np.float32)
-    if positions:
-        _paint(alpha, [(x, h - hh) for x, hh in positions], marker_radius, average=True)
+    if points and not hide_marker:
+        _paint(alpha, points, marker_radius, average=True)
     for x, height in decoys:
         _paint(alpha, [(x, h - height)], marker_radius, average=False)
     alpha = alpha[..., None]
@@ -233,6 +244,7 @@ def write_video(
     exposure_s: float = 1 / 60,
     blur_samples: int = 6,
     dropout_frames: frozenset[int] = frozenset(),
+    plate_radius: float | None = None,
     seed: int = 0,
 ) -> list[tuple[float, float]]:
     """Write `motion` as a video file; returns true (x, height) per frame.
@@ -251,7 +263,9 @@ def write_video(
             motion.position(t + exposure_s * k / max(blur_samples - 1, 1)) for k in range(blur_samples)
         ]
         truth.append(motion.position(t + exposure_s / 2))
-        frame = render_frame(size, [] if i in dropout_frames else samples, seed=seed + i)
+        frame = render_frame(
+            size, samples, hide_marker=i in dropout_frames, plate_radius=plate_radius, seed=seed + i
+        )
         writer.write(frame)
     writer.release()
     return truth
