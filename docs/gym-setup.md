@@ -5,19 +5,12 @@ The checklist for Step 5 ([#5](https://github.com/liang-victor/weightroom-cam/is
 ## 1. Install
 
 In PowerShell:
-
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 git clone https://github.com/liang-victor/weightroom-cam.git
 cd weightroom-cam
 uv sync
 ```
 
-If you'll commit from this laptop, set the repo's email to your GitHub noreply address first (the repo is public):
-
-```powershell
-git config user.email "31334142+liang-victor@users.noreply.github.com"
-```
 
 ## 2. Camera and marker
 
